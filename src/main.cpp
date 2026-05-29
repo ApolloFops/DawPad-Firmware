@@ -2,11 +2,8 @@
 #include "MCP23017.h"
 #include <Wire.h>
 
+// MCP Configuration
 MCP23017 MCP(0x20);
-
-// MCP configuration
-const int MCP_PIN_IRQA = D0;
-const int MCP_PIN_IRQB = D1;
 
 // Key matrix
 const int MATRIX_ROW_COUNT = 3;
@@ -22,6 +19,10 @@ const uint8_t MATRIX_COLS[MATRIX_COL_COUNT] = {
 	5,
 	6,
 };
+
+const uint8_t MATRIX_PORT = 0;
+const uint8_t MATRIX_INPUT_MASK = 0b00011110;
+const uint8_t MATRIX_OUTPUT_MASK = 0b11100000;
 
 // Should we read the keypad on the next loop?
 bool readKeypad = false;
@@ -42,7 +43,7 @@ void setup() {
 	pinMode(LED_BUILTIN, OUTPUT);
 
 	// Set up the MCP
-	while (!MCP.begin()) {
+	while (!MCP.begin(false)) {
 		// TODO: SETUP FAILED: Show user?
 		digitalWrite(LED_BUILTIN, HIGH);
 
@@ -55,44 +56,70 @@ void setup() {
 	Serial.println("MCP Success");
 
 	// Set up key matrix pins
-	MCP.pinMode8(0, 0x0F); // 1-4 output, 5-8 input
-	MCP.setPullup8(0, 0x0F);
-	MCP.setPolarity8(0, 0x0F);
-	MCP.enableInterrupt8(0, 0x0F, CHANGE);
+	MCP.pinMode8(MATRIX_PORT, MATRIX_OUTPUT_MASK); // 0-2 output, 3-7 input
+	// MCP.setPullup8(MATRIX_PORT, MATRIX_INPUT_MASK);
 
-	// Write all pins high (inputs and outputs both rest at high)
-	MCP.write8(0, 0xFF);
+	// TODO: Figure out why this works but setPullup8 doesn't
+	MCP.pinMode1(3, INPUT_PULLUP);
+	MCP.pinMode1(4, INPUT_PULLUP);
+	MCP.pinMode1(5, INPUT_PULLUP);
+	MCP.pinMode1(6, INPUT_PULLUP);
+
+	// Write all outputs high (outputs rest at high)
+	// MCP.write8(MATRIX_PORT, MATRIX_OUTPUT_MASK);
+
+	// TODO: Figure out why this works but write8 doesn't
+	MCP.write1(0, HIGH);
+	MCP.write1(1, HIGH);
+	MCP.write1(2, HIGH);
 
 	// Set up the MCP interrupt pins
-	attachInterrupt(digitalPinToInterrupt(MCP_PIN_IRQA), isrKeypad, CHANGE);
-	pinMode(MCP_PIN_IRQA, INPUT_PULLUP);
-	pinMode(MCP_PIN_IRQB, INPUT_PULLUP);
+	MCP.enableInterrupt(3, CHANGE);
+	MCP.enableInterrupt(4, CHANGE);
+	MCP.enableInterrupt(5, CHANGE);
+	MCP.enableInterrupt(6, CHANGE);
+
+	// TODO: Get interrupts working
+	// pinMode(MCP_PIN_IRQA, INPUT_PULLUP);
+	// pinMode(MCP_PIN_IRQB, INPUT_PULLUP);
+	// attachInterrupt(digitalPinToInterrupt(MCP_PIN_IRQA), isrKeypad, CHANGE);
 
 	MCP.write1(0, LOW);
+	MCP.write1(1, LOW);
+	MCP.write1(2, LOW);
 }
 
 void loop() {
-	// digitalWrite(LED_BUILTIN, HIGH);
-	// for (uint8_t row = 0; row < MATRIX_ROW_COUNT; row++) {
-	// 	MCP.write1(MATRIX_ROWS[row], LOW);
-	//
-	// 	Serial.print(MCP.read8(0), BIN);
-	//
-	// 	// for (uint8_t col = 0; col < MATRIX_COL_COUNT; col++) {
-	// 	// 	if (!MCP.read1(MATRIX_COLS[col])) {
-	// 	// 		Serial.print(row);
-	// 	// 		Serial.print(", ");
-	// 	// 		Serial.println(col);
-	// 	// 	}
-	// 	// }
-	//
-	// 	MCP.write1(MATRIX_ROWS[row], HIGH);
-	// }
-	// digitalWrite(LED_BUILTIN, LOW);
-	// delay(1000);
+	bool buttonPressed = false;
 
-	if (readKeypad) {
-		Serial.println("test");
-		readKeypad = false;
+	for (int row = 0; row < 3; row++) {
+		// TODO: Get this working with write8 instead
+		MCP.write1(row, LOW);
+		delay(10);
+		uint8_t active = MCP.read8(MATRIX_PORT) >> 3;
+		for (int col = 0; col < 4; col++) {
+			if (!(active & (1 << col))) {
+				buttonPressed = true;
+				Serial.print(row);
+				Serial.print(", ");
+				Serial.println(col);
+			}
+		}
+		MCP.write1(row, HIGH);
 	}
+
+	Serial.println();
+
+	digitalWrite(LED_BUILTIN, buttonPressed);
+
+	delay(500);
+
+	// digitalWrite(LED_BUILTIN, digitalRead(MCP_PIN_IRQA));
+
+	// if (readKeypad) {
+	// 	Serial.println("test");
+	// 	readKeypad = false;
+	//
+	// 	MCP.getInterruptCaptureRegister8(0); // clear the interrupt
+	// }
 }
