@@ -1,0 +1,15 @@
+# PlatformIO build artifacts
+.pio/
+.pioenvs/
+.piolibdeps/
+.clang_complete
+.gcc-flags.json
+
+# IDE specific (VSCode/CLion/etc)
+.vscode/
+.idea/
+.cmake-build-*/
+CMakeLists.txt
+
+.cache/
+compile_commands.json
